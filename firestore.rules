@@ -1,0 +1,288 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidSendSchedule(s) {
+      return s is map
+        && s.keys().hasAll(['enabled', 'timezone', 'startHour', 'endHour', 'applyEmail', 'applyLinkedinMessage', 'applyLinkedinActivity', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])
+        && s.keys().hasOnly(['enabled', 'timezone', 'startHour', 'endHour', 'applyEmail', 'applyLinkedinMessage', 'applyLinkedinActivity', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])
+        && s.enabled is bool
+        && s.timezone is string && s.timezone.size() >= 1 && s.timezone.size() <= 64
+        && s.startHour is int && s.startHour >= 0 && s.startHour <= 23
+        && s.endHour is int && s.endHour >= 1 && s.endHour <= 24
+        && s.endHour > s.startHour
+        && s.applyEmail is bool
+        && s.applyLinkedinMessage is bool
+        && s.applyLinkedinActivity is bool
+        && s.mon is bool
+        && s.tue is bool
+        && s.wed is bool
+        && s.thu is bool
+        && s.fri is bool
+        && s.sat is bool
+        && s.sun is bool;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'senderEmail', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'senderEmail', 'sendSchedule', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.senderEmail is string && data.senderEmail.size() <= 200
+        && (!('sendSchedule' in data) || isValidSendSchedule(data.sendSchedule))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContact(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'email', 'linkedinUrl', 'company', 'role', 'notes', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'email', 'linkedinUrl', 'company', 'role', 'notes', 'status', 'lastContactedAt', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() <= 200
+        && data.linkedinUrl is string && data.linkedinUrl.size() <= 300
+        && data.company is string && data.company.size() <= 120
+        && data.role is string && data.role.size() <= 120
+        && data.notes is string && data.notes.size() <= 1000
+        && data.status is string && data.status in ['new', 'drafted', 'sent', 'replied', 'failed']
+        && (!('lastContactedAt' in data) || data.lastContactedAt == null || data.lastContactedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTemplate(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'channel', 'subject', 'body', 'tone', 'aiInstructions', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'channel', 'subject', 'body', 'tone', 'aiInstructions', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.channel is string && data.channel in ['email', 'linkedin_message', 'linkedin_invite']
+        && data.subject is string && data.subject.size() <= 200
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 5000
+        && data.tone is string && data.tone in ['professionell', 'personlig', 'direkt', 'vanlig']
+        && data.aiInstructions is string && data.aiInstructions.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOutreachMessage(data) {
+      return data.keys().hasAll(['ownerId', 'contactId', 'contactName', 'contactEmail', 'contactLinkedinUrl', 'templateId', 'channel', 'subject', 'body', 'status', 'errorMessage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'contactId', 'contactName', 'contactEmail', 'contactLinkedinUrl', 'templateId', 'channel', 'subject', 'body', 'status', 'errorMessage', 'sentAt', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.contactId is string && data.contactId.size() >= 1 && data.contactId.size() <= 128 && data.contactId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.contactName is string && data.contactName.size() <= 120
+        && data.contactEmail is string && data.contactEmail.size() <= 200
+        && data.contactLinkedinUrl is string && data.contactLinkedinUrl.size() <= 300
+        && data.templateId is string && data.templateId.size() <= 128
+        && data.channel is string && data.channel in ['email', 'linkedin_message', 'linkedin_invite']
+        && data.subject is string && data.subject.size() <= 250
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 8000
+        && data.status is string && data.status in ['draft', 'sent', 'failed']
+        && data.errorMessage is string && data.errorMessage.size() <= 500
+        && (!('sentAt' in data) || data.sentAt == null || data.sentAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSequence(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'sendEmailStep', 'emailTemplateId', 'connectedDmTemplateId', 'inviteTemplateId', 'followUpDmTemplateId', 'useAiPersonalization', 'autoFollowUpOnAccept', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'sendEmailStep', 'emailTemplateId', 'connectedDmTemplateId', 'inviteTemplateId', 'followUpDmTemplateId', 'useAiPersonalization', 'autoFollowUpOnAccept', 'stepsJson', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.sendEmailStep is bool
+        && data.emailTemplateId is string && data.emailTemplateId.size() <= 128
+        && data.connectedDmTemplateId is string && data.connectedDmTemplateId.size() <= 128
+        && data.inviteTemplateId is string && data.inviteTemplateId.size() <= 128
+        && data.followUpDmTemplateId is string && data.followUpDmTemplateId.size() <= 128
+        && data.useAiPersonalization is bool
+        && data.autoFollowUpOnAccept is bool
+        && (!('stepsJson' in data) || (data.stepsJson is string && data.stepsJson.size() <= 12000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSequenceRun(data) {
+      return data.keys().hasAll(['ownerId', 'sequenceId', 'sequenceName', 'contactId', 'contactName', 'contactEmail', 'contactLinkedinUrl', 'stage', 'connectionState', 'emailStatus', 'inviteStatus', 'dmStatus', 'lastError', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'sequenceId', 'sequenceName', 'contactId', 'contactName', 'contactEmail', 'contactLinkedinUrl', 'stage', 'connectionState', 'emailStatus', 'inviteStatus', 'dmStatus', 'currentStepIndex', 'totalSteps', 'nextActionAt', 'acceptedAt', 'stepLogJson', 'lastError', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.sequenceId is string && data.sequenceId.size() >= 1 && data.sequenceId.size() <= 128 && data.sequenceId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.sequenceName is string && data.sequenceName.size() <= 120
+        && data.contactId is string && data.contactId.size() >= 1 && data.contactId.size() <= 128 && data.contactId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.contactName is string && data.contactName.size() <= 120
+        && data.contactEmail is string && data.contactEmail.size() <= 200
+        && data.contactLinkedinUrl is string && data.contactLinkedinUrl.size() <= 300
+        && data.stage is string && data.stage in ['pending', 'email_sent', 'awaiting_accept', 'waiting_delay', 'completed', 'paused_schedule', 'failed']
+        && data.connectionState is string && data.connectionState in ['unknown', 'connected', 'not_connected', 'pending_invite']
+        && data.emailStatus is string && data.emailStatus in ['skipped', 'pending', 'sent', 'failed']
+        && data.inviteStatus is string && data.inviteStatus in ['skipped', 'pending', 'sent', 'accepted', 'failed']
+        && data.dmStatus is string && data.dmStatus in ['skipped', 'pending', 'sent', 'failed']
+        && (!('currentStepIndex' in data) || (data.currentStepIndex is int && data.currentStepIndex >= 0 && data.currentStepIndex <= 20))
+        && (!('totalSteps' in data) || (data.totalSteps is int && data.totalSteps >= 1 && data.totalSteps <= 20))
+        && (!('nextActionAt' in data) || data.nextActionAt == null || data.nextActionAt is timestamp)
+        && (!('acceptedAt' in data) || data.acceptedAt == null || data.acceptedAt is timestamp)
+        && (!('stepLogJson' in data) || (data.stepLogJson is string && data.stepLogJson.size() <= 8000))
+        && data.lastError is string && data.lastError.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && request.auth.uid == userId
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'senderEmail', 'sendSchedule', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /contacts/{contactId} {
+      allow get: if isVerified() && isValidId(contactId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(contactId)
+        && isValidContact(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(contactId)
+        && isValidContact(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'linkedinUrl', 'company', 'role', 'notes', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastContactedAt', 'updatedAt'])
+        );
+      allow delete: if isVerified() && isValidId(contactId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /templates/{templateId} {
+      allow get: if isVerified() && isValidId(templateId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(templateId)
+        && isValidTemplate(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(templateId)
+        && isValidTemplate(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'channel', 'subject', 'body', 'tone', 'aiInstructions', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(templateId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /messages/{messageId} {
+      allow get: if isVerified() && isValidId(messageId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(messageId)
+        && isValidOutreachMessage(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().status != 'sent' || (('sentAt' in incoming()) && incoming().sentAt == request.time))
+        && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.ownerId == request.auth.uid;
+      allow update: if isVerified()
+        && isValidId(messageId)
+        && isValidOutreachMessage(incoming())
+        && existing().ownerId == request.auth.uid
+        && existing().status != 'sent'
+        && incoming().ownerId == existing().ownerId
+        && incoming().contactId == existing().contactId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'body', 'updatedAt'])
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'errorMessage', 'sentAt', 'updatedAt'])
+            && (incoming().status != 'sent' || (('sentAt' in incoming()) && incoming().sentAt == request.time))
+          )
+        );
+      allow delete: if isVerified() && isValidId(messageId) && existing().ownerId == request.auth.uid && existing().status != 'sent';
+    }
+
+    match /sequences/{sequenceId} {
+      allow get: if isVerified() && isValidId(sequenceId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(sequenceId)
+        && isValidSequence(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(sequenceId)
+        && isValidSequence(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'sendEmailStep', 'emailTemplateId', 'connectedDmTemplateId', 'inviteTemplateId', 'followUpDmTemplateId', 'useAiPersonalization', 'autoFollowUpOnAccept', 'stepsJson', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(sequenceId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /sequenceRuns/{runId} {
+      allow get: if isVerified() && isValidId(runId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(runId)
+        && isValidSequenceRun(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/contacts/$(incoming().contactId)).data.ownerId == request.auth.uid;
+      allow update: if isVerified()
+        && isValidId(runId)
+        && isValidSequenceRun(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().sequenceId == existing().sequenceId
+        && incoming().contactId == existing().contactId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'connectionState', 'emailStatus', 'inviteStatus', 'dmStatus', 'currentStepIndex', 'totalSteps', 'nextActionAt', 'acceptedAt', 'stepLogJson', 'lastError', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(runId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

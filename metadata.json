@@ -1,0 +1,6 @@
+{
+  "name": "Mindwile Outreach",
+  "description": "Kontakthantering, mallbaserad AI-generering och automatiserade utskick via e-post (niklas@mindwile.se) och LinkedIn (linkupapi.com).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

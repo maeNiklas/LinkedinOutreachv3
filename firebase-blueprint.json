@@ -1,0 +1,383 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and default sender settings.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "senderEmail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "sendSchedule": {
+          "type": "object",
+          "description": "Allowed days and hours for sending email and LinkedIn activity.",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "timezone": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "startHour": { "type": "integer", "minimum": 0, "maximum": 23 },
+            "endHour": { "type": "integer", "minimum": 1, "maximum": 24 },
+            "applyEmail": { "type": "boolean" },
+            "applyLinkedinMessage": { "type": "boolean" },
+            "applyLinkedinActivity": { "type": "boolean" },
+            "mon": { "type": "boolean" },
+            "tue": { "type": "boolean" },
+            "wed": { "type": "boolean" },
+            "thu": { "type": "boolean" },
+            "fri": { "type": "boolean" },
+            "sat": { "type": "boolean" },
+            "sun": { "type": "boolean" }
+          },
+          "required": [
+            "enabled",
+            "timezone",
+            "startHour",
+            "endHour",
+            "applyEmail",
+            "applyLinkedinMessage",
+            "applyLinkedinActivity",
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri",
+            "sat",
+            "sun"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "senderEmail", "createdAt", "updatedAt"]
+    },
+    "Contact": {
+      "title": "Contact",
+      "description": "Recipient contact with email address and LinkedIn URL.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "linkedinUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "company": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "drafted", "sent", "replied", "failed"]
+        },
+        "lastContactedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "email", "linkedinUrl", "company", "role", "notes", "status", "createdAt", "updatedAt"]
+    },
+    "Template": {
+      "title": "Template",
+      "description": "Reusable Swedish outreach template for Email or LinkedIn.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["email", "linkedin_message", "linkedin_invite"]
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        },
+        "tone": {
+          "type": "string",
+          "enum": ["professionell", "personlig", "direkt", "vanlig"]
+        },
+        "aiInstructions": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "channel", "subject", "body", "tone", "aiInstructions", "createdAt", "updatedAt"]
+    },
+    "OutreachMessage": {
+      "title": "OutreachMessage",
+      "description": "Generated or dispatched email and LinkedIn message record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "contactId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "contactName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "contactEmail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "contactLinkedinUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "templateId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["email", "linkedin_message", "linkedin_invite"]
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "sent", "failed"]
+        },
+        "errorMessage": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "sentAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "contactId", "contactName", "contactEmail", "contactLinkedinUrl", "templateId", "channel", "subject", "body", "status", "errorMessage", "createdAt", "updatedAt"]
+    },
+    "Sequence": {
+      "title": "Sequence",
+      "description": "Reusable multi-step Email and LinkedIn outreach sequence with branching on LinkedIn connection status.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "sendEmailStep": { "type": "boolean" },
+        "emailTemplateId": { "type": "string", "maxLength": 128 },
+        "connectedDmTemplateId": { "type": "string", "maxLength": 128 },
+        "inviteTemplateId": { "type": "string", "maxLength": 128 },
+        "followUpDmTemplateId": { "type": "string", "maxLength": 128 },
+        "useAiPersonalization": { "type": "boolean" },
+        "autoFollowUpOnAccept": { "type": "boolean" },
+        "stepsJson": { "type": "string", "maxLength": 12000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "sendEmailStep",
+        "emailTemplateId",
+        "connectedDmTemplateId",
+        "inviteTemplateId",
+        "followUpDmTemplateId",
+        "useAiPersonalization",
+        "autoFollowUpOnAccept",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SequenceRun": {
+      "title": "SequenceRun",
+      "description": "Per-contact execution progress through a Sequence.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sequenceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sequenceName": { "type": "string", "maxLength": 120 },
+        "contactId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "contactName": { "type": "string", "maxLength": 120 },
+        "contactEmail": { "type": "string", "maxLength": 200 },
+        "contactLinkedinUrl": { "type": "string", "maxLength": 300 },
+        "stage": {
+          "type": "string",
+          "enum": ["pending", "email_sent", "awaiting_accept", "waiting_delay", "completed", "paused_schedule", "failed"]
+        },
+        "connectionState": {
+          "type": "string",
+          "enum": ["unknown", "connected", "not_connected", "pending_invite"]
+        },
+        "emailStatus": {
+          "type": "string",
+          "enum": ["skipped", "pending", "sent", "failed"]
+        },
+        "inviteStatus": {
+          "type": "string",
+          "enum": ["skipped", "pending", "sent", "accepted", "failed"]
+        },
+        "dmStatus": {
+          "type": "string",
+          "enum": ["skipped", "pending", "sent", "failed"]
+        },
+        "currentStepIndex": { "type": "integer", "minimum": 0, "maximum": 20 },
+        "totalSteps": { "type": "integer", "minimum": 1, "maximum": 20 },
+        "nextActionAt": { "type": "string", "format": "date-time" },
+        "acceptedAt": { "type": "string", "format": "date-time" },
+        "stepLogJson": { "type": "string", "maxLength": 8000 },
+        "lastError": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "sequenceId",
+        "sequenceName",
+        "contactId",
+        "contactName",
+        "contactEmail",
+        "contactLinkedinUrl",
+        "stage",
+        "connectionState",
+        "emailStatus",
+        "inviteStatus",
+        "dmStatus",
+        "lastError",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and sender preferences."
+    },
+    "/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/Contact" },
+      "description": "Owner-scoped outreach contacts containing email and LinkedIn URL."
+    },
+    "/templates/{templateId}": {
+      "schema": { "$ref": "#/entities/Template" },
+      "description": "Owner-scoped reusable templates for Email and LinkedIn messages."
+    },
+    "/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/OutreachMessage" },
+      "description": "Owner-scoped generated drafts and sent outreach message history."
+    },
+    "/sequences/{sequenceId}": {
+      "schema": { "$ref": "#/entities/Sequence" },
+      "description": "Owner-scoped reusable Email + LinkedIn branching sequences."
+    },
+    "/sequenceRuns/{runId}": {
+      "schema": { "$ref": "#/entities/SequenceRun" },
+      "description": "Owner-scoped per-contact execution progress for outreach sequences."
+    }
+  }
+}

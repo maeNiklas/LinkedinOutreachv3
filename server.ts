@@ -210,7 +210,7 @@ const ALLOWED_SMTP_PORTS = new Set([25, 465, 587, 2525]);
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    throw new Error('GEMINI_API_KEY saknas på servern. Konfigurera den under Settings → Secrets.');
+    throw new Error('GEMINI_API_KEY saknas på servern. Lägg till den som miljövariabel (AI Studio Secrets eller Vercel Environment Variables).');
   }
   return new GoogleGenAI({
     apiKey,
@@ -256,7 +256,7 @@ function createSmtpTransport(uid?: string) {
   const cfg = getSmtpConfig(uid);
   if (!cfg.configured || !cfg.host || !cfg.user) {
     throw new Error(
-      `SMTP är inte konfigurerat ännu. Lägg till ${cfg.missingVars.join(', ')} i formuläret ovan eller i Settings → Secrets.`
+      `SMTP är inte konfigurerat ännu. Lägg till ${cfg.missingVars.join(', ')} i formuläret ovan eller som miljövariabel på servern.`
     );
   }
   if (cfg.hostLooksInvalid) {
@@ -710,7 +710,7 @@ async function createApp() {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED') || msg.includes('GEMINI_API_KEY')) {
         res.status(503).json({
-          error: 'Kontrollera att GEMINI_API_KEY är korrekt inställd i Settings → Secrets.',
+          error: 'Kontrollera att GEMINI_API_KEY är korrekt inställd i serverns miljövariabler (AI Studio Secrets eller Vercel Environment Variables).',
         });
         return;
       }
@@ -765,7 +765,7 @@ async function createApp() {
     const apiKey = (process.env.LINKUP_API_KEY || '').trim();
     if (!apiKey) {
       res.status(400).json({
-        error: 'LINKUP_API_KEY saknas på servern. Lägg till din nyckel från linkupapi.com i Settings → Secrets.',
+        error: 'LINKUP_API_KEY saknas på servern. Lägg till din nyckel från linkupapi.com som miljövariabel (AI Studio Secrets eller Vercel Environment Variables).',
       });
       return;
     }
@@ -1062,7 +1062,7 @@ async function createApp() {
     const apiKey = (process.env.LINKUP_API_KEY || '').trim();
     if (!apiKey) {
       res.status(400).json({
-        error: 'LINKUP_API_KEY saknas på servern. Lägg till din nyckel från linkupapi.com i Settings → Secrets.',
+        error: 'LINKUP_API_KEY saknas på servern. Lägg till din nyckel från linkupapi.com som miljövariabel (AI Studio Secrets eller Vercel Environment Variables).',
       });
       return;
     }
@@ -1246,7 +1246,7 @@ async function createApp() {
 
     if (!status.apiKeyConfigured) {
       res.status(400).json({
-        error: 'LINKUP_API_KEY saknas på servern. Konfigurera den i Settings → Secrets.',
+        error: 'LINKUP_API_KEY saknas på servern. Lägg till den i serverns miljövariabler (AI Studio Secrets eller Vercel Environment Variables).',
       });
       return;
     }
@@ -1424,7 +1424,7 @@ async function createApp() {
 
     if (!status.apiKeyConfigured) {
       res.status(400).json({
-        error: 'LINKUP_API_KEY saknas på servern. Konfigurera den i Settings → Secrets.',
+        error: 'LINKUP_API_KEY saknas på servern. Lägg till den i serverns miljövariabler (AI Studio Secrets eller Vercel Environment Variables).',
       });
       return;
     }

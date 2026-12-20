@@ -10,6 +10,7 @@ import {
   AlertCircle,
   LogOut,
   Pencil,
+  Server,
 } from 'lucide-react';
 import {
   checkLinkupConnectStatus,
@@ -755,7 +756,7 @@ export function ConnectionsView({
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <p className="text-[11px] text-slate-500">
-                  Sparas säkert i serverns minne. För permanent lagring efter omstart, uppdatera även Settings → Secrets.
+                  Sparas säkert i serverns minne. För permanent lagring efter omstart, lägg in värdena som miljövariabler i din hosting (t.ex. <strong>Settings → Environment Variables</strong> i Vercel eller <strong>Settings → Secrets</strong> i AI Studio).
                 </p>
                 <div className="flex items-center gap-2 shrink-0">
                   <button
@@ -855,11 +856,24 @@ export function ConnectionsView({
         </div>
 
         {!status?.linkup.apiKeyConfigured ? (
-          <div className="text-sm text-slate-600 space-y-3">
-            <p>
-              Lägg först till din API-nyckel från <strong className="text-slate-900">linkupapi.com</strong> i{' '}
-              <strong className="text-slate-900">Settings → Secrets</strong>, så aktiveras knappen för att ansluta ditt LinkedIn-konto direkt här.
+          <div className="text-sm text-slate-600 space-y-4">
+            <p className="text-xs leading-relaxed">
+              Av säkerhetsskäl skrivs API-nycklar aldrig in i själva appen, utan läggs in som miljövariabler på servern. Så snart <span className="font-mono text-slate-900">LINKUP_API_KEY</span> är tillagd aktiveras knappen för att ansluta ditt LinkedIn-konto här.
             </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5">
+                <p className="font-semibold text-slate-900">Om du kör i AI Studio</p>
+                <p className="text-slate-600 leading-relaxed">
+                  Öppna <strong>Settings → Secrets</strong> i AI Studios sidopanel (utanför appens egen meny) och lägg in variablerna nedan.
+                </p>
+              </div>
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5">
+                <p className="font-semibold text-slate-900">Om du kör i Vercel</p>
+                <p className="text-slate-600 leading-relaxed">
+                  Öppna <strong>Vercel Dashboard → ditt projekt → Settings → Environment Variables</strong>, lägg in variablerna och gör en ny deploy.
+                </p>
+              </div>
+            </div>
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg font-mono text-xs text-slate-700 space-y-1">
               <p>LINKUP_API_KEY=din-api-nyckel-fran-linkupapi</p>
               <p>LINKUP_COUNTRY=SE</p>
@@ -1108,6 +1122,45 @@ export function ConnectionsView({
             {liFeedback.text}
           </p>
         )}
+      </section>
+
+      {/* Read-only Server Environment Variables Overview */}
+      <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <div className="flex items-start gap-3 pb-3 border-b border-slate-100">
+          <Server className="w-5 h-5 text-[#0F4C5C] mt-0.5 shrink-0" />
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">
+              Servervariabler (miljöinställningar)
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Översikt över vilka nycklar servern hittar just nu. Själva nyckelvärdena hanteras i ditt hosting-verktyg (Vercel eller AI Studio), aldrig i appens gränssnitt.
+            </p>
+          </div>
+        </div>
+
+        <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 overflow-hidden text-xs">
+          <div className="grid grid-cols-12 gap-3 px-3.5 py-2.5">
+            <span className="col-span-5 font-mono font-medium text-slate-700">LINKUP_API_KEY</span>
+            <span className="col-span-4 text-slate-500">LinkedIn (linkupapi.com)</span>
+            <span className={`col-span-3 text-right font-medium ${status?.linkup.apiKeyConfigured ? 'text-emerald-700' : 'text-amber-700'}`}>
+              {status?.linkup.apiKeyConfigured ? 'Inställd' : 'Saknas'}
+            </span>
+          </div>
+          <div className="grid grid-cols-12 gap-3 px-3.5 py-2.5">
+            <span className="col-span-5 font-mono font-medium text-slate-700">LINKUP_COUNTRY</span>
+            <span className="col-span-4 text-slate-500">Landskod (standard: SE)</span>
+            <span className="col-span-3 text-right font-mono text-slate-900">
+              {status?.linkup.country || 'SE'}
+            </span>
+          </div>
+          <div className="grid grid-cols-12 gap-3 px-3.5 py-2.5">
+            <span className="col-span-5 font-mono font-medium text-slate-700">GEMINI_API_KEY</span>
+            <span className="col-span-4 text-slate-500">AI-generering av utskick</span>
+            <span className={`col-span-3 text-right font-medium ${status?.geminiConfigured ? 'text-emerald-700' : 'text-amber-700'}`}>
+              {status?.geminiConfigured ? 'Inställd' : 'Saknas'}
+            </span>
+          </div>
+        </div>
       </section>
     </div>
   );

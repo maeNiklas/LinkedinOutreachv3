@@ -15,10 +15,23 @@ export function SignInScreen() {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/popup-closed-by-user') {
-        setError('Inloggningen avbröts. Försök igen när du är redo.');
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+      if (code === 'auth/unauthorized-domain') {
+        setError(
+          `Domänen "${host}" är inte godkänd i Firebase Authentication. Lägg till "${host}" under Firebase Console → Authentication → Settings → Authorized domains (projekt: gen-lang-client-0521749335).`
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setError('Webbläsaren blockerade popup-fönstret. Tillåt popup-fönster för denna sida och försök igen.');
+      } else if (code === 'auth/popup-closed-by-user') {
+        setError('Inloggningsfönstret stängdes innan inloggningen blev klar. Försök igen.');
+      } else if (code === 'auth/cancelled-popup-request') {
+        setError('Ett annat inloggningsfönster var redan öppet. Försök igen.');
+      } else if (code === 'auth/operation-not-allowed') {
+        setError('Google-inloggning är inte aktiverad i Firebase Authentication.');
       } else {
-        setError('Kunde inte logga in med Google. Kontrollera att popup-fönster är tillåtna.');
+        setError(
+          `Kunde inte logga in med Google${code ? ` (${code})` : ''}. Kontrollera att popup-fönster är tillåtna och att domänen "${host}" är godkänd i Firebase.`
+        );
       }
     } finally {
       setLoading(false);

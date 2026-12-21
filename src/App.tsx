@@ -26,6 +26,8 @@ import {
   clearGmailTokenInMemory,
   connectGmailAccount,
   disconnectGmailAccount,
+  expireGmailToken,
+  getGmailConnectionState,
   sendEmailViaGmail,
   type GmailConnectionState,
 } from './lib/gmail';
@@ -231,11 +233,12 @@ export default function App() {
       setUser(nextUser);
       setAuthReady(true);
       if (nextUser) {
+        setGmailConnection(getGmailConnectionState(nextUser.uid));
         void loadAllData(nextUser);
         void refreshIntegrationStatus();
       } else {
         clearGmailTokenInMemory();
-        setGmailConnection({ connected: false, email: null });
+        setGmailConnection({ connected: false, email: null, needsReconnect: false });
         setContacts([]);
         setTemplates([]);
         setSequences([]);
@@ -250,13 +253,14 @@ export default function App() {
   }, [loadAllData, refreshIntegrationStatus]);
 
   async function handleSignOut() {
-    await disconnectGmailAccount();
-    setGmailConnection({ connected: false, email: null });
+    await disconnectGmailAccount(user?.uid);
+    setGmailConnection({ connected: false, email: null, needsReconnect: false });
     await signOut(auth);
   }
 
-  async function handleConnectGmail() {
-    const connected = await connectGmailAccount();
+  async function handleConnectGmail(loginHint?: string) {
+    if (!user) return;
+    const connected = await connectGmailAccount(user.uid, loginHint);
     setGmailConnection(connected);
     if (connected.email) {
       setSenderEmail(connected.email);
@@ -265,9 +269,13 @@ export default function App() {
   }
 
   async function handleDisconnectGmail() {
-    await disconnectGmailAccount();
-    setGmailConnection({ connected: false, email: null });
+    await disconnectGmailAccount(user?.uid);
+    setGmailConnection({ connected: false, email: null, needsReconnect: false });
     showToast('Google-kontot har kopplats från.');
+  }
+
+  function handleGmailExpired() {
+    setGmailConnection(expireGmailToken(user?.uid));
   }
 
   async function handleSaveSchedule(next: SendSchedule) {
@@ -1705,9 +1713,9 @@ export default function App() {
         <div className="p-4 border-t border-slate-100 space-y-3">
           <div className="text-xs space-y-1.5">
             <div className="flex items-center justify-between text-slate-600">
-              <span>{gmailConnection.connected ? 'E-post (Gmail)' : 'E-post'}</span>
+              <span>{gmailConnection.connected || gmailConnection.needsReconnect ? 'E-post (Gmail)' : 'E-post'}</span>
               <span className={emailReady ? 'text-emerald-700 font-medium' : 'text-amber-700 font-medium'}>
-                {emailReady ? 'Klar' : 'Ej kopplad'}
+                {emailReady ? 'Klar' : gmailConnection.needsReconnect ? 'Återanslut' : 'Ej kopplad'}
               </span>
             </div>
             <div className="flex items-center justify-between text-slate-600">
@@ -1924,7 +1932,7 @@ export default function App() {
               gmailConnection={gmailConnection}
               onConnectGmail={handleConnectGmail}
               onDisconnectGmail={handleDisconnectGmail}
-              onGmailExpired={() => setGmailConnection({ connected: false, email: null })}
+              onGmailExpired={handleGmailExpired}
               onRefreshStatus={refreshIntegrationStatus}
             />
           )}
@@ -1939,7 +1947,7 @@ export default function App() {
           senderName={senderName}
           senderEmail={gmailConnection.email || senderEmail}
           gmailConnected={gmailConnection.connected}
-          onGmailExpired={() => setGmailConnection({ connected: false, email: null })}
+          onGmailExpired={handleGmailExpired}
           integrationStatus={integrationStatus}
           sendSchedule={sendSchedule}
           onClose={() => setComposerContacts(null)}

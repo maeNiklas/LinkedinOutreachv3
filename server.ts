@@ -90,6 +90,8 @@ const pendingConnectLinks = new Map<string, PendingConnectLink>();
 const pendingChallenges = new Map<string, PendingLinkupChallenge>();
 const userSmtpOverrides = new Map<string, UserSmtpOverride>();
 const userSchedules = new Map<string, SendSchedule>();
+const disconnectedLinkupUsers = new Set<string>();
+const linkupAutoDiscoverCache = new Map<string, { checkedAt: number; inFlight?: Promise<void> }>();
 
 function getEffectiveSchedule(uid: string): SendSchedule {
   return userSchedules.get(uid) || DEFAULT_SEND_SCHEDULE;
@@ -320,6 +322,77 @@ function getLinkupStatusForUser(uid: string) {
   };
 }
 
+function getPreferredLinkupAccountId(req: Request): string | null {
+  const raw = req.headers['x-linkup-account-id'];
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 && trimmed.length <= 200 ? trimmed : null;
+}
+
+function isLinkupDisconnectedByClient(req: Request): boolean {
+  return req.headers['x-linkup-disconnected'] === '1';
+}
+
+async function ensureLinkupAccountResolved(
+  uid: string,
+  req: Request
+): Promise<ReturnType<typeof getLinkupStatusForUser>> {
+  const current = getLinkupStatusForUser(uid);
+  if (!current.apiKeyConfigured || current.connected) {
+    return current;
+  }
+  if (disconnectedLinkupUsers.has(uid) || isLinkupDisconnectedByClient(req)) {
+    return current;
+  }
+
+  const preferredId = getPreferredLinkupAccountId(req);
+  const cacheEntry = linkupAutoDiscoverCache.get(uid);
+  if (cacheEntry?.inFlight) {
+    await cacheEntry.inFlight;
+    return getLinkupStatusForUser(uid);
+  }
+  if (cacheEntry && Date.now() - cacheEntry.checkedAt < 15_000) {
+    return getLinkupStatusForUser(uid);
+  }
+
+  const task = (async () => {
+    try {
+      const upstream = await fetch(`${LINKUP_BASE_URL}/v2/accounts`, {
+        method: 'GET',
+        headers: { 'x-api-key': current.apiKey },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!upstream.ok) return;
+      const data = (await upstream.json().catch(() => ({}))) as unknown;
+      const allAccounts = normalizeLinkupAccountList(data);
+      const linkedinAccounts = allAccounts.filter(
+        (acc) => !acc.platform || acc.platform.includes('linkedin')
+      );
+      const list = linkedinAccounts.length > 0 ? linkedinAccounts : allAccounts;
+      if (list.length === 0) return;
+
+      const preferred =
+        (preferredId ? list.find((acc) => acc.id === preferredId) : undefined) ||
+        list.find((acc) => ['connected', 'active', 'ok', 'ready'].includes(acc.status)) ||
+        list[0];
+
+      selectedLinkupAccounts.set(uid, {
+        accountId: preferred.id,
+        label: preferred.email || preferred.name,
+        connectedAt: new Date().toISOString(),
+      });
+    } catch {
+      // Keep status check fast and non-fatal if LinkupAPI is temporarily unreachable
+    } finally {
+      linkupAutoDiscoverCache.set(uid, { checkedAt: Date.now() });
+    }
+  })();
+
+  linkupAutoDiscoverCache.set(uid, { checkedAt: Date.now(), inFlight: task });
+  await task;
+  return getLinkupStatusForUser(uid);
+}
+
 interface AuthenticatedRequest extends Request {
   user?: {
     uid: string;
@@ -461,10 +534,10 @@ async function createApp() {
   });
 
   // Integration status (no secrets returned!)
-  app.get('/api/integrations/status', requireAuth, (req: AuthenticatedRequest, res) => {
+  app.get('/api/integrations/status', requireAuth, async (req: AuthenticatedRequest, res) => {
     const uid = req.user!.uid;
     const smtp = getSmtpConfig(uid);
-    const linkup = getLinkupStatusForUser(uid);
+    const linkup = await ensureLinkupAccountResolved(uid, req);
 
     res.json({
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
@@ -768,6 +841,8 @@ async function createApp() {
   // LinkupAPI v2: Generate hosted one-click connection link for LinkedIn
   app.post('/api/linkup/connect-link', requireAuth, async (req: AuthenticatedRequest, res) => {
     const uid = req.user!.uid;
+    disconnectedLinkupUsers.delete(uid);
+    linkupAutoDiscoverCache.delete(uid);
     const apiKey = (process.env.LINKUP_API_KEY || '').trim();
     if (!apiKey) {
       res.status(400).json({
@@ -972,6 +1047,7 @@ async function createApp() {
   // LinkupAPI v2: List connected LinkedIn accounts (no secrets returned)
   app.get('/api/linkup/accounts', requireAuth, async (req: AuthenticatedRequest, res) => {
     const uid = req.user!.uid;
+    disconnectedLinkupUsers.delete(uid);
     const apiKey = (process.env.LINKUP_API_KEY || '').trim();
     if (!apiKey) {
       res.status(400).json({ error: 'LINKUP_API_KEY saknas på servern.' });
@@ -1054,6 +1130,8 @@ async function createApp() {
       return;
     }
 
+    disconnectedLinkupUsers.delete(uid);
+    linkupAutoDiscoverCache.delete(uid);
     selectedLinkupAccounts.set(uid, {
       accountId: parsed.data.accountId.trim(),
       label: parsed.data.label?.trim() || `LinkedIn-konto (${parsed.data.accountId.slice(0, 12)})`,
@@ -1065,6 +1143,8 @@ async function createApp() {
   // LinkupAPI: Initiate LinkedIn login (legacy direct login fallback)
   app.post('/api/linkup/login', requireAuth, async (req: AuthenticatedRequest, res) => {
     const uid = req.user!.uid;
+    disconnectedLinkupUsers.delete(uid);
+    linkupAutoDiscoverCache.delete(uid);
     const apiKey = (process.env.LINKUP_API_KEY || '').trim();
     if (!apiKey) {
       res.status(400).json({
@@ -1158,6 +1238,8 @@ async function createApp() {
   // LinkupAPI: Verify 2FA / checkpoint code
   app.post('/api/linkup/verify', requireAuth, async (req: AuthenticatedRequest, res) => {
     const uid = req.user!.uid;
+    disconnectedLinkupUsers.delete(uid);
+    linkupAutoDiscoverCache.delete(uid);
     const apiKey = (process.env.LINKUP_API_KEY || '').trim();
     if (!apiKey) {
       res.status(400).json({ error: 'LINKUP_API_KEY saknas på servern.' });
@@ -1238,6 +1320,8 @@ async function createApp() {
   // LinkupAPI: Disconnect in-memory LinkedIn session & selected v2 account
   app.post('/api/linkup/disconnect', requireAuth, (req: AuthenticatedRequest, res) => {
     const uid = req.user!.uid;
+    disconnectedLinkupUsers.add(uid);
+    linkupAutoDiscoverCache.delete(uid);
     linkupSessions.delete(uid);
     selectedLinkupAccounts.delete(uid);
     pendingConnectLinks.delete(uid);
@@ -1248,7 +1332,7 @@ async function createApp() {
   // LinkupAPI: Send LinkedIn DM or Connection Request (prefers v2 account_id, falls back to v1 login_token)
   app.post('/api/linkup/send', requireAuth, async (req: AuthenticatedRequest, res) => {
     const uid = req.user!.uid;
-    const status = getLinkupStatusForUser(uid);
+    const status = await ensureLinkupAccountResolved(uid, req);
 
     if (!status.apiKeyConfigured) {
       res.status(400).json({
@@ -1426,7 +1510,7 @@ async function createApp() {
 
   app.post('/api/linkup/connection-status', requireAuth, async (req: AuthenticatedRequest, res) => {
     const uid = req.user!.uid;
-    const status = getLinkupStatusForUser(uid);
+    const status = await ensureLinkupAccountResolved(uid, req);
 
     if (!status.apiKeyConfigured) {
       res.status(400).json({

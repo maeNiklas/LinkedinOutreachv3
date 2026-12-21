@@ -31,7 +31,7 @@ interface ConnectionsViewProps {
   status: IntegrationStatus | null;
   loading: boolean;
   gmailConnection: GmailConnectionState;
-  onConnectGmail: () => Promise<void>;
+  onConnectGmail: (loginHint?: string) => Promise<void>;
   onDisconnectGmail: () => Promise<void>;
   onGmailExpired: () => void;
   onRefreshStatus: () => Promise<void>;
@@ -64,11 +64,11 @@ export function ConnectionsView({
   const [sendingGmailTest, setSendingGmailTest] = useState(false);
   const [showSmtpSection, setShowSmtpSection] = useState(false);
 
-  async function handleConnectGmailClick() {
+  async function handleConnectGmailClick(loginHint?: string) {
     setGmailBusy(true);
     setGmailFeedback(null);
     try {
-      await onConnectGmail();
+      await onConnectGmail(loginHint);
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
       if (code === 'auth/popup-closed-by-user') {
@@ -470,7 +470,9 @@ export function ConnectionsView({
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 {gmailConnection.connected
-                  ? `Skickar från ${gmailConnection.email || 'anslutet Google-konto'}`
+                  ? `Skickar från ${gmailConnection.email || 'anslutet Google-konto'} (sparas vid omladdning)`
+                  : gmailConnection.needsReconnect && gmailConnection.email
+                  ? `Senast anslutet konto: ${gmailConnection.email} — sessionen har löpt ut`
                   : 'Enklast — välj vilket Google-konto du vill skicka ifrån utan lösenord eller SMTP-fält.'}
               </p>
             </div>
@@ -481,6 +483,11 @@ export function ConnectionsView({
               <>
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                 <span className="text-emerald-700">Ansluten</span>
+              </>
+            ) : gmailConnection.needsReconnect ? (
+              <>
+                <AlertCircle className="w-4 h-4 text-amber-600" />
+                <span className="text-amber-700">Behöver återanslutas</span>
               </>
             ) : (
               <>
@@ -493,19 +500,59 @@ export function ConnectionsView({
 
         {!gmailConnection.connected ? (
           <div className="space-y-3">
-            <button
-              type="button"
-              disabled={gmailBusy}
-              onClick={() => void handleConnectGmailClick()}
-              className="inline-flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-[#1F1F1F] bg-white border border-[#747775]/40 hover:bg-slate-50 rounded-lg shadow-xs disabled:opacity-60 transition-colors cursor-pointer"
-            >
-              <GoogleMark />
-              <span>{gmailBusy ? 'Ansluter...' : 'Anslut Google-konto'}</span>
-            </button>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Välj t.ex. <span className="font-mono text-slate-700">niklas@mindwile.se</span> eller{' '}
-              <span className="font-mono text-slate-700">niklas@mindwile.com</span> i popup-fönstret. Åtkomsten sparas enbart temporärt i webbläsarens minne.
-            </p>
+            {gmailConnection.needsReconnect && gmailConnection.email ? (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={gmailBusy}
+                    onClick={() => void handleConnectGmailClick(gmailConnection.email || undefined)}
+                    className="inline-flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-[#1F1F1F] bg-white border border-[#747775]/40 hover:bg-slate-50 rounded-lg shadow-xs disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    <GoogleMark />
+                    <span>{gmailBusy ? 'Återansluter...' : `Återanslut ${gmailConnection.email}`}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={gmailBusy}
+                    onClick={() => void handleConnectGmailClick()}
+                    className="px-3.5 py-2.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+                  >
+                    Byt konto
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGmailFeedback(null);
+                      void onDisconnectGmail();
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-red-700 bg-white border border-red-200 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Koppla från</span>
+                  </button>
+                </div>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Google kräver att du bekräftar åtkomst på nytt när en ny flik öppnas eller efter cirka 1 timme. Ditt valda konto är sparat.
+                </p>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={gmailBusy}
+                  onClick={() => void handleConnectGmailClick()}
+                  className="inline-flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-[#1F1F1F] bg-white border border-[#747775]/40 hover:bg-slate-50 rounded-lg shadow-xs disabled:opacity-60 transition-colors cursor-pointer"
+                >
+                  <GoogleMark />
+                  <span>{gmailBusy ? 'Ansluter...' : 'Anslut Google-konto'}</span>
+                </button>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Välj t.ex. <span className="font-mono text-slate-700">niklas@mindwile.se</span> eller{' '}
+                  <span className="font-mono text-slate-700">niklas@mindwile.com</span> i popup-fönstret. Kopplingen behålls vid sidomladdning i denna flik.
+                </p>
+              </>
+            )}
           </div>
         ) : (
           <div className="space-y-4">

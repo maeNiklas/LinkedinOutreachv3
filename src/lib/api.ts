@@ -76,11 +76,24 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...(init.headers || {}),
     },
   });
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const rawText = await res.text().catch(() => '');
+  let data: Record<string, unknown> = {};
+  if (rawText) {
+    try {
+      data = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      data = {};
+    }
+  }
   if (!res.ok) {
+    const snippet = rawText
+      ? rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180)
+      : '';
     const errMsg =
       typeof data.error === 'string' && data.error
         ? data.error
+        : snippet
+        ? `Serverfel (${res.status}): ${snippet}`
         : `Serverfel (${res.status}). Försök igen.`;
     throw new Error(errMsg);
   }

@@ -30,6 +30,7 @@ let firebaseProjectId = process.env.FIREBASE_PROJECT_ID || '';
 try {
   const candidatePaths = [
     path.join(__dirname, 'firebase-applet-config.json'),
+    path.join(__dirname, '..', 'firebase-applet-config.json'),
     path.join(process.cwd(), 'firebase-applet-config.json'),
   ];
   for (const cfgPath of candidatePaths) {
@@ -1598,6 +1599,15 @@ export function createApiApp(): express.Express {
         connectionState: 'unknown',
         message: `Kunde inte kontakta linkupapi.com: ${msg.slice(0, 220)}`,
       });
+    }
+  });
+
+  // Return JSON for any unexpected Express error instead of HTML 500
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const msg = err instanceof Error ? err.message : 'Internt serverfel.';
+    console.error('Unhandled API error:', msg);
+    if (!res.headersSent) {
+      res.status(500).json({ error: `Serverfel: ${msg.slice(0, 240)}` });
     }
   });
 

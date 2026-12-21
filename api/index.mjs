@@ -1234,10 +1234,9 @@ Extra instruktioner: ${template.aiInstructions}` : "",
         },
         body: JSON.stringify(payload)
       });
-      const data = await upstream.json().catch(() => ({}));
+      const rawText = await upstream.text().catch(() => "");
       if (!upstream.ok) {
-        const msg = typeof data.message === "string" && data.message || typeof data.error === "string" && data.error || `LinkupAPI returnerade status ${upstream.status}.`;
-        res.status(400).json({ error: msg.slice(0, 300) });
+        res.status(400).json({ error: extractUpstreamError(rawText, upstream.status) });
         return;
       }
       res.json({ ok: true, channel });
@@ -1251,30 +1250,66 @@ Extra instruktioner: ${template.aiInstructions}` : "",
       message: "Ogiltig LinkedIn-URL. Ange en l\xE4nk till linkedin.com."
     })
   });
+  function extractUpstreamError(rawText, status) {
+    if (rawText) {
+      try {
+        const parsed = JSON.parse(rawText);
+        const errObj = parsed.error && typeof parsed.error === "object" ? parsed.error : null;
+        const firstErr = Array.isArray(parsed.errors) ? parsed.errors[0] : void 0;
+        const firstErrMsg = typeof firstErr === "string" ? firstErr : firstErr && typeof firstErr === "object" ? String(firstErr.message ?? "") : "";
+        const candidate = typeof parsed.message === "string" && parsed.message || typeof parsed.detail === "string" && parsed.detail || typeof parsed.error === "string" && parsed.error || typeof errObj?.message === "string" && errObj.message || firstErrMsg || "";
+        if (candidate.trim()) {
+          return candidate.trim().slice(0, 300);
+        }
+      } catch {
+        const plain = rawText.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        if (plain) return plain.slice(0, 260);
+      }
+    }
+    return `LinkupAPI returnerade status ${status}.`;
+  }
   function parseConnectionStateFromResponse(raw) {
     if (!raw || typeof raw !== "object") return "unknown";
     const root = raw;
-    const obj = root.data && typeof root.data === "object" ? root.data : root;
-    if (obj.is_connected === true || obj.connected === true) return "connected";
-    if (obj.pending_invitation === true || obj.invitation_pending === true) return "pending_invite";
-    const statusStr = String(
-      obj.connection_status ?? obj.invitation_status ?? obj.status ?? obj.relationship ?? ""
-    ).toLowerCase().trim();
-    if (statusStr === "connected" || statusStr === "accepted" || statusStr === "first_degree" || statusStr === "1st" || statusStr === "1st_degree" || statusStr === "1st degree" || statusStr === "f") {
-      return "connected";
+    const dataObj = root.data && typeof root.data === "object" ? root.data : root;
+    const profileObj = dataObj.profile && typeof dataObj.profile === "object" ? dataObj.profile : root.profile && typeof root.profile === "object" ? root.profile : dataObj;
+    const relObj = profileObj.relationship && typeof profileObj.relationship === "object" ? profileObj.relationship : dataObj.relationship && typeof dataObj.relationship === "object" ? dataObj.relationship : null;
+    const candidates = [profileObj, dataObj, relObj, root].filter(Boolean);
+    for (const obj of candidates) {
+      if (obj.is_connected === true || obj.connected === true || obj.is_connection === true || obj.is_first_degree === true) {
+        return "connected";
+      }
+      if (obj.pending_invitation === true || obj.invitation_pending === true || obj.has_pending_invitation === true) {
+        return "pending_invite";
+      }
     }
-    if (statusStr === "pending" || statusStr === "pending_invite" || statusStr === "invited" || statusStr === "sent" || statusStr === "invitation_sent") {
-      return "pending_invite";
+    for (const obj of candidates) {
+      const statusStr = String(
+        obj.connection_status ?? obj.invitation_status ?? obj.status ?? (typeof obj.relationship === "string" ? obj.relationship : "") ?? ""
+      ).toLowerCase().trim();
+      if (statusStr === "connected" || statusStr === "accepted" || statusStr === "first_degree" || statusStr === "distance_1" || statusStr === "1st" || statusStr === "1st_degree" || statusStr === "1st degree" || statusStr === "f") {
+        return "connected";
+      }
+      if (statusStr === "pending" || statusStr === "pending_invite" || statusStr === "invited" || statusStr === "sent" || statusStr === "invitation_sent") {
+        return "pending_invite";
+      }
+      if (statusStr === "not_connected" || statusStr === "none" || statusStr === "out_of_network" || statusStr === "second_degree" || statusStr === "third_degree" || statusStr === "distance_2" || statusStr === "distance_3" || statusStr === "2nd" || statusStr === "2nd degree" || statusStr === "3rd" || statusStr === "3rd+ degree" || statusStr === "s" || statusStr === "o") {
+        return "not_connected";
+      }
+      const levelRaw = obj.connection_level ?? obj.connection_degree ?? obj.network_distance ?? obj.distance ?? obj.degree;
+      if (levelRaw !== void 0 && levelRaw !== null && levelRaw !== "") {
+        const levelStr = String(levelRaw).toLowerCase().trim();
+        if (levelRaw === 1 || levelStr === "1" || levelStr === "distance_1" || levelStr.includes("1st") || levelStr.includes("first")) {
+          return "connected";
+        }
+        if (levelRaw === 2 || levelRaw === 3 || levelStr === "2" || levelStr === "3" || levelStr === "distance_2" || levelStr === "distance_3" || levelStr.includes("2nd") || levelStr.includes("3rd") || levelStr.includes("second") || levelStr.includes("third") || levelStr.includes("out")) {
+          return "not_connected";
+        }
+      }
+      if (obj.is_connected === false || obj.connected === false || obj.is_connection === false) {
+        return "not_connected";
+      }
     }
-    if (statusStr === "not_connected" || statusStr === "none" || statusStr === "out_of_network" || statusStr === "second_degree" || statusStr === "third_degree" || statusStr === "2nd" || statusStr === "2nd degree" || statusStr === "3rd" || statusStr === "3rd+ degree" || statusStr === "s" || statusStr === "o") {
-      return "not_connected";
-    }
-    const levelRaw = obj.connection_level ?? obj.distance ?? obj.degree;
-    if (levelRaw === 1 || String(levelRaw).toLowerCase().includes("1st")) return "connected";
-    if (levelRaw === 2 || levelRaw === 3 || String(levelRaw).toLowerCase().includes("2nd") || String(levelRaw).toLowerCase().includes("3rd") || String(levelRaw).toLowerCase().includes("out")) {
-      return "not_connected";
-    }
-    if (obj.is_connected === false || obj.connected === false) return "not_connected";
     return "unknown";
   }
   app.post("/api/linkup/connection-status", requireAuth, async (req, res) => {
@@ -1301,10 +1336,10 @@ Extra instruktioner: ${template.aiInstructions}` : "",
     }
     const { linkedinUrl } = parsed.data;
     const useV2 = Boolean(status.accountId);
-    const endpoint = useV2 ? `${LINKUP_BASE_URL}/v2/network` : `${LINKUP_BASE_URL}/v1/network/invitation-status`;
+    const endpoint = useV2 ? `${LINKUP_BASE_URL}/v2/profiles` : `${LINKUP_BASE_URL}/v1/network/invitation-status`;
     const payload = useV2 ? {
       account_id: status.accountId,
-      action: "check_status",
+      action: "get",
       params: {
         profile_url: linkedinUrl
       }
@@ -1322,15 +1357,21 @@ Extra instruktioner: ${template.aiInstructions}` : "",
         },
         body: JSON.stringify(payload)
       });
-      const data = await upstream.json().catch(() => ({}));
+      const rawText = await upstream.text().catch(() => "");
       if (!upstream.ok) {
-        const msg = typeof data.message === "string" && data.message || typeof data.error === "string" && data.error || `LinkupAPI returnerade status ${upstream.status}.`;
+        const errMsg = extractUpstreamError(rawText, upstream.status);
         res.status(200).json({
           ok: false,
           connectionState: "unknown",
-          message: `Kunde inte l\xE4sa kontaktstatus fr\xE5n linkupapi.com: ${msg.slice(0, 220)}`
+          message: `Kunde inte l\xE4sa kontaktstatus fr\xE5n linkupapi.com: ${errMsg}`
         });
         return;
+      }
+      let data = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = {};
       }
       const connectionState = parseConnectionStateFromResponse(data);
       res.json({

@@ -14,6 +14,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  RotateCcw,
   Trash2,
   UserCheck,
   UserPlus,
@@ -67,6 +68,7 @@ interface SequencesViewProps {
   onForceFollowUpDm: (run: SequenceRunRecord) => Promise<void>;
   onForceSendInvite: (run: SequenceRunRecord) => Promise<void>;
   onRetryRun: (run: SequenceRunRecord) => Promise<void>;
+  onRetryFailedRuns: () => Promise<void>;
   onDeleteRun: (id: string) => Promise<void>;
 }
 
@@ -141,8 +143,12 @@ export function SequencesView({
   onForceFollowUpDm,
   onForceSendInvite,
   onRetryRun,
+  onRetryFailedRuns,
   onDeleteRun,
 }: SequencesViewProps) {
+  const smtpReady = Boolean(
+    integrationStatus?.smtp.configured && !integrationStatus.smtp.hostLooksInvalid
+  );
   const emailTemplates = useMemo(
     () => templates.filter((t) => t.channel === 'email'),
     [templates]
@@ -947,16 +953,35 @@ export function SequencesView({
               {readyDelayCount > 0 ? ` (${readyDelayCount} redo nu)` : ''} · {completedRunsCount} klara · {failedRunsCount} misslyckade
             </p>
           </div>
-          <button
-            type="button"
-            disabled={busyAction !== null || checkableCount === 0}
-            onClick={() => void runBusy('check_all', () => onCheckWaitingRuns())}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${busyAction === 'check_all' ? 'animate-spin' : ''}`} />
-            <span>Kör redo steg &amp; kolla accepterade</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            {failedRunsCount > 0 && (
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => void runBusy('retry_failed', () => onRetryFailedRuns())}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <RotateCcw className={`w-3.5 h-3.5 ${busyAction === 'retry_failed' ? 'animate-spin' : ''}`} />
+                <span>Kör om misslyckade ({failedRunsCount})</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={busyAction !== null || checkableCount === 0}
+              onClick={() => void runBusy('check_all', () => onCheckWaitingRuns())}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${busyAction === 'check_all' ? 'animate-spin' : ''}`} />
+              <span>Kör redo steg &amp; kolla accepterade</span>
+            </button>
+          </div>
         </div>
+
+        {!gmailConnected && !smtpReady && (
+          <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
+            E-post är inte ansluten just nu. Gå till fliken <strong>Kopplingar</strong> och anslut eller återanslut ditt Google-konto (Gmail) innan du startar eller kör om sekvenser med e-post.
+          </div>
+        )}
 
         {actionFeedback && (
           <p className={`text-xs ${actionFeedback.ok ? 'text-emerald-700' : 'text-red-700'}`} role="status">

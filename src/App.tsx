@@ -206,7 +206,7 @@ export default function App() {
     async (currentUser: User) => {
       setDataLoading(true);
       try {
-        const [profile, cList, tList, mList, sList, rList] = await Promise.all([
+        const [profileRes, cRes, tRes, mRes, sRes, rRes] = await Promise.allSettled([
           ensureUserProfile(currentUser.uid, currentUser.displayName || 'Niklas'),
           listContacts(currentUser.uid),
           listTemplates(currentUser.uid),
@@ -214,15 +214,52 @@ export default function App() {
           listSequences(currentUser.uid),
           listSequenceRuns(currentUser.uid),
         ]);
-        setSenderEmail(profile.senderEmail);
-        setSenderName(profile.displayName);
-        setSendSchedule(profile.sendSchedule);
-        void syncSendSchedule(profile.sendSchedule).catch(() => {});
-        setContacts(cList);
-        setTemplates(tList);
-        setMessages(mList);
-        setSequences(sList);
-        setSequenceRuns(rList);
+
+        const failedLabels: string[] = [];
+
+        if (profileRes.status === 'fulfilled') {
+          const profile = profileRes.value;
+          setSenderEmail(profile.senderEmail);
+          setSenderName(profile.displayName);
+          setSendSchedule(profile.sendSchedule);
+          void syncSendSchedule(profile.sendSchedule).catch(() => {});
+        } else {
+          failedLabels.push('profil');
+        }
+
+        if (cRes.status === 'fulfilled') {
+          setContacts(cRes.value);
+        } else {
+          failedLabels.push('kontakter');
+        }
+
+        if (tRes.status === 'fulfilled') {
+          setTemplates(tRes.value);
+        } else {
+          failedLabels.push('mallar');
+        }
+
+        if (mRes.status === 'fulfilled') {
+          setMessages(mRes.value);
+        } else {
+          failedLabels.push('utskick');
+        }
+
+        if (sRes.status === 'fulfilled') {
+          setSequences(sRes.value);
+        } else {
+          failedLabels.push('sekvenser');
+        }
+
+        if (rRes.status === 'fulfilled') {
+          setSequenceRuns(rRes.value);
+        } else {
+          failedLabels.push('sekvenskörningar');
+        }
+
+        if (failedLabels.length > 0) {
+          showToast(`Kunde inte hämta allt från databasen: ${failedLabels.join(', ')}.`, 'error');
+        }
       } catch (err) {
         showToast(
           err instanceof Error ? err.message : 'Kunde inte hämta data från databasen.',
@@ -626,18 +663,30 @@ export default function App() {
         await sendEmailViaGmail({ to, subject: subject || 'Hälsning från Mindwile', body });
       } catch (err) {
         if (err instanceof Error && err.message.includes('löpt ut')) {
-          setGmailConnection({ connected: false, email: null });
+          handleGmailExpired();
         }
         throw err;
       }
-    } else {
-      await sendEmailMessage({
-        to,
-        subject: subject || 'Hälsning från Mindwile',
-        body,
-        replyTo: senderEmail,
-      });
+      return;
     }
+
+    const smtpReady = Boolean(
+      integrationStatus?.smtp.configured && !integrationStatus.smtp.hostLooksInvalid
+    );
+    if (!smtpReady) {
+      throw new Error(
+        gmailConnection.needsReconnect && gmailConnection.email
+          ? `Google-kontot (${gmailConnection.email}) behöver återanslutas under fliken Kopplingar innan e-post kan skickas.`
+          : 'Ditt Google-konto (Gmail) är inte anslutet. Gå till fliken Kopplingar och klicka på "Anslut Google-konto" innan du skickar e-post.'
+      );
+    }
+
+    await sendEmailMessage({
+      to,
+      subject: subject || 'Hälsning från Mindwile',
+      body,
+      replyTo: senderEmail,
+    });
   }
 
   async function runSequenceForContact(
@@ -1466,6 +1515,18 @@ export default function App() {
   }
 
   async function handleStartSequence(seq: SequenceRecord, targets: ContactRecord[]) {
+    const steps = getSequenceSteps(seq);
+    const hasEmailStep = steps.some((s) => s.type === 'email');
+    const smtpReady = Boolean(
+      integrationStatus?.smtp.configured && !integrationStatus.smtp.hostLooksInvalid
+    );
+    if (hasEmailStep && !gmailConnection.connected && !smtpReady) {
+      throw new Error(
+        gmailConnection.needsReconnect && gmailConnection.email
+          ? `Återanslut ditt Google-konto (${gmailConnection.email}) under fliken Kopplingar innan du startar sekvensen.`
+          : 'Anslut ditt Google-konto (Gmail) under fliken Kopplingar innan du startar en sekvens som innehåller e-post.'
+      );
+    }
     for (let i = 0; i < targets.length; i += 1) {
       await runSequenceForContact(seq, targets[i]);
       if (i < targets.length - 1) {
@@ -1664,6 +1725,34 @@ export default function App() {
       throw new Error('Sekvensen finns inte kvar.');
     }
     await runSequenceForContact(seq, resolveContactForRun(run), run, { skipDelay: true });
+  }
+
+  async function handleRetryFailedRuns() {
+    const failedList = sequenceRuns.filter((r) => r.stage === 'failed');
+    if (failedList.length === 0) {
+      showToast('Inga misslyckade körningar att köra om.');
+      return;
+    }
+    const smtpReady = Boolean(
+      integrationStatus?.smtp.configured && !integrationStatus.smtp.hostLooksInvalid
+    );
+    const needsEmail = failedList.some((r) => r.emailStatus === 'failed' || r.emailStatus === 'pending');
+    if (needsEmail && !gmailConnection.connected && !smtpReady) {
+      throw new Error(
+        gmailConnection.needsReconnect && gmailConnection.email
+          ? `Återanslut ditt Google-konto (${gmailConnection.email}) under fliken Kopplingar innan du kör om misslyckade körningar.`
+          : 'Anslut ditt Google-konto (Gmail) under fliken Kopplingar innan du kör om misslyckade e-postutskick.'
+      );
+    }
+    let retried = 0;
+    for (const run of failedList) {
+      const seq = sequences.find((s) => s.id === run.sequenceId);
+      if (!seq) continue;
+      await runSequenceForContact(seq, resolveContactForRun(run), run, { skipDelay: true });
+      retried += 1;
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    }
+    showToast(`Körde om ${retried} misslyckade sekvenskörningar.`);
   }
 
   if (!authReady) {
@@ -1915,6 +2004,7 @@ export default function App() {
               onForceFollowUpDm={handleForceFollowUpDm}
               onForceSendInvite={handleForceSendInvite}
               onRetryRun={handleRetryRun}
+              onRetryFailedRuns={handleRetryFailedRuns}
               onDeleteRun={handleDeleteSequenceRun}
             />
           )}

@@ -29,6 +29,7 @@ import type { IntegrationStatus, LinkupAccountSummary } from '../shared/constant
 
 interface ConnectionsViewProps {
   status: IntegrationStatus | null;
+  statusError?: string | null;
   loading: boolean;
   gmailConnection: GmailConnectionState;
   onConnectGmail: (loginHint?: string) => Promise<void>;
@@ -50,6 +51,7 @@ function GoogleMark() {
 
 export function ConnectionsView({
   status,
+  statusError,
   loading,
   gmailConnection,
   onConnectGmail,
@@ -891,6 +893,11 @@ export function ConnectionsView({
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                 <span className="text-emerald-700">Kopplat</span>
               </>
+            ) : statusError && !status ? (
+              <>
+                <AlertCircle className="w-4 h-4 text-red-600" />
+                <span className="text-red-700">API-fel</span>
+              </>
             ) : (
               <>
                 <AlertCircle className="w-4 h-4 text-amber-600" />
@@ -902,7 +909,15 @@ export function ConnectionsView({
           </div>
         </div>
 
-        {!status?.linkup.apiKeyConfigured ? (
+        {statusError && !status ? (
+          <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 space-y-1.5">
+            <p className="font-semibold">Kunde inte nå serverns API (/api/integrations/status).</p>
+            <p className="leading-relaxed">
+              Detta betyder att serverdelen inte svarar ännu (inte att dina nycklar saknas). Gör en ny deploy efter att du pushat senaste koden till GitHub.
+            </p>
+            <p className="font-mono text-[11px] text-red-700 break-words">{statusError}</p>
+          </div>
+        ) : !status?.linkup.apiKeyConfigured ? (
           <div className="text-sm text-slate-600 space-y-4">
             <p className="text-xs leading-relaxed">
               Av säkerhetsskäl skrivs API-nycklar aldrig in i själva appen, utan läggs in som miljövariabler på servern. Så snart <span className="font-mono text-slate-900">LINKUP_API_KEY</span> är tillagd aktiveras knappen för att ansluta ditt LinkedIn-konto här.
@@ -1189,8 +1204,8 @@ export function ConnectionsView({
           <div className="grid grid-cols-12 gap-3 px-3.5 py-2.5">
             <span className="col-span-5 font-mono font-medium text-slate-700">LINKUP_API_KEY</span>
             <span className="col-span-4 text-slate-500">LinkedIn (linkupapi.com)</span>
-            <span className={`col-span-3 text-right font-medium ${status?.linkup.apiKeyConfigured ? 'text-emerald-700' : 'text-amber-700'}`}>
-              {status?.linkup.apiKeyConfigured ? 'Inställd' : 'Saknas'}
+            <span className={`col-span-3 text-right font-medium ${status?.linkup.apiKeyConfigured ? 'text-emerald-700' : statusError && !status ? 'text-red-700' : 'text-amber-700'}`}>
+              {status?.linkup.apiKeyConfigured ? 'Inställd' : statusError && !status ? 'Okänd (API-fel)' : 'Saknas'}
             </span>
           </div>
           <div className="grid grid-cols-12 gap-3 px-3.5 py-2.5">
@@ -1203,8 +1218,8 @@ export function ConnectionsView({
           <div className="grid grid-cols-12 gap-3 px-3.5 py-2.5">
             <span className="col-span-5 font-mono font-medium text-slate-700">GEMINI_API_KEY</span>
             <span className="col-span-4 text-slate-500">AI-generering av utskick</span>
-            <span className={`col-span-3 text-right font-medium ${status?.geminiConfigured ? 'text-emerald-700' : 'text-amber-700'}`}>
-              {status?.geminiConfigured ? 'Inställd' : 'Saknas'}
+            <span className={`col-span-3 text-right font-medium ${status?.geminiConfigured ? 'text-emerald-700' : statusError && !status ? 'text-red-700' : 'text-amber-700'}`}>
+              {status?.geminiConfigured ? 'Inställd' : statusError && !status ? 'Okänd (API-fel)' : 'Saknas'}
             </span>
           </div>
         </div>

@@ -28,11 +28,17 @@ interface FirebaseAppletConfig {
 }
 let firebaseProjectId = process.env.FIREBASE_PROJECT_ID || '';
 try {
-  const cfgPath = path.join(__dirname, 'firebase-applet-config.json');
-  if (fs.existsSync(cfgPath)) {
-    const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as FirebaseAppletConfig;
-    if (parsed.projectId) {
-      firebaseProjectId = parsed.projectId;
+  const candidatePaths = [
+    path.join(__dirname, 'firebase-applet-config.json'),
+    path.join(process.cwd(), 'firebase-applet-config.json'),
+  ];
+  for (const cfgPath of candidatePaths) {
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as FirebaseAppletConfig;
+      if (parsed.projectId) {
+        firebaseProjectId = parsed.projectId;
+        break;
+      }
     }
   }
 } catch {
@@ -523,7 +529,7 @@ function formatSmtpError(err: unknown): string {
   return msg.slice(0, 300);
 }
 
-async function createApp() {
+export function createApiApp(): express.Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '256kb' }));
@@ -1595,6 +1601,16 @@ async function createApp() {
     }
   });
 
+  return app;
+}
+
+const apiApp = createApiApp();
+
+export default apiApp;
+
+async function startStandaloneServer() {
+  const app = apiApp;
+
   // Mount Vite middleware in development, static dist in production
   if (process.env.NODE_ENV === 'production') {
     const distPath = path.join(__dirname, 'dist');
@@ -1617,7 +1633,9 @@ async function createApp() {
   });
 }
 
-createApp().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startStandaloneServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}

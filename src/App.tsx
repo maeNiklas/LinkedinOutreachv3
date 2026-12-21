@@ -171,6 +171,7 @@ export default function App() {
 
   const [dataLoading, setDataLoading] = useState(false);
   const [statusLoading, setStatusLoading] = useState(false);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [selectedContactIds, setSelectedContactIds] = useState<string[]>([]);
   const [composerContacts, setComposerContacts] = useState<ContactRecord[] | null>(null);
   const [toast, setToast] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
@@ -188,8 +189,14 @@ export default function App() {
     try {
       const st = await fetchIntegrationStatus();
       setIntegrationStatus(st);
-    } catch {
+      setStatusError(null);
+    } catch (err) {
       setIntegrationStatus(null);
+      setStatusError(
+        err instanceof Error
+          ? err.message
+          : 'Kunde inte nå serverns API (/api/integrations/status).'
+      );
     } finally {
       setStatusLoading(false);
     }
@@ -247,6 +254,7 @@ export default function App() {
         setSendSchedule({ ...DEFAULT_SEND_SCHEDULE });
         setSelectedContactIds([]);
         setIntegrationStatus(null);
+        setStatusError(null);
       }
     });
     return unsub;
@@ -1928,6 +1936,7 @@ export default function App() {
           {activeView === 'connections' && (
             <ConnectionsView
               status={integrationStatus}
+              statusError={statusError}
               loading={statusLoading}
               gmailConnection={gmailConnection}
               onConnectGmail={handleConnectGmail}

@@ -8,6 +8,7 @@ import {
   signOut,
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { formatEmailHtml, toPlainTextCrlf } from '../shared/emailFormat';
 
 export const GMAIL_SCOPES = ['https://www.googleapis.com/auth/gmail.send'];
 
@@ -97,6 +98,22 @@ function toBase64Url(text: string): string {
     .replace(/=+$/g, '');
 }
 
+function wrapBase64(b64: string): string {
+  const lines: string[] = [];
+  for (let i = 0; i < b64.length; i += 76) {
+    lines.push(b64.slice(i, i + 76));
+  }
+  return lines.join('\r\n');
+}
+
+function generateBoundary(): string {
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/[^a-zA-Z0-9]/g, '')
+      : `${Date.now()}${Math.random().toString(36).slice(2, 10)}`;
+  return `mindwile_${rand}`;
+}
+
 export async function sendEmailViaGmail(params: {
   to: string;
   subject: string;
@@ -111,7 +128,12 @@ export async function sendEmailViaGmail(params: {
   const cleanTo = sanitizeHeaderValue(params.to);
   const cleanSubject = sanitizeHeaderValue(params.subject);
   const encodedSubject = `=?UTF-8?B?${utf8ToBase64(cleanSubject)}?=`;
-  const encodedBody = utf8ToBase64(params.body);
+
+  const plainText = toPlainTextCrlf(params.body);
+  const htmlText = formatEmailHtml(params.body);
+  const encodedPlain = wrapBase64(utf8ToBase64(plainText));
+  const encodedHtml = wrapBase64(utf8ToBase64(htmlText));
+  const boundary = generateBoundary();
 
   const headers: string[] = [];
   if (cachedSenderEmail) {
@@ -120,10 +142,23 @@ export async function sendEmailViaGmail(params: {
   headers.push(`To: ${cleanTo}`);
   headers.push(`Subject: ${encodedSubject}`);
   headers.push('MIME-Version: 1.0');
-  headers.push('Content-Type: text/plain; charset="UTF-8"');
-  headers.push('Content-Transfer-Encoding: base64');
+  headers.push(`Content-Type: multipart/alternative; boundary="${boundary}"`);
 
-  const rawMessage = `${headers.join('\r\n')}\r\n\r\n${encodedBody}`;
+  const mimeParts = [
+    `--${boundary}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    encodedPlain,
+    `--${boundary}`,
+    'Content-Type: text/html; charset="UTF-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    encodedHtml,
+    `--${boundary}--`,
+  ];
+
+  const rawMessage = `${headers.join('\r\n')}\r\n\r\n${mimeParts.join('\r\n')}`;
   const rawBase64Url = toBase64Url(rawMessage);
 
   const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {

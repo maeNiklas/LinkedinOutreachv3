@@ -13,6 +13,11 @@ import {
   isValidTimezone,
   type SendSchedule,
 } from './src/shared/schedule.ts';
+import {
+  formatEmailHtml,
+  normalizeEmailBody,
+  toPlainTextCrlf,
+} from './src/shared/emailFormat.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -611,9 +616,9 @@ async function createApp() {
 
     const channelInstructions: Record<string, string> = {
       email:
-        'Skriv ett koncist, naturligt svenskt B2B-e-postmeddelande med en tydlig, engagerande ämnesrad och en enkel uppmaning till samtal. Inga överdrivna säljfraser, inga emojis.',
+        'Skriv ett koncist, naturligt svenskt B2B-e-postmeddelande med en tydlig, engagerande ämnesrad och en enkel uppmaning till samtal. Inga överdrivna säljfraser, inga emojis. VIKTIGT om formatering: använd tydliga radbrytningar och styckesindelningar — tom rad (\\n\\n) efter hälsningsfrasen, mellan korta stycken och före avslutningen, samt enkel radbrytning (\\n) i signaturen.',
       linkedin_message:
-        'Skriv ett kort, mänskligt svenskt LinkedIn-direktmeddelande (max 600 tecken). Returnera tom sträng för subject.',
+        'Skriv ett kort, mänskligt svenskt LinkedIn-direktmeddelande (max 600 tecken) med tydliga styckesindelningar vid behov. Returnera tom sträng för subject.',
       linkedin_invite:
         'Skriv en mycket kort svensk LinkedIn-kontaktförfrågan (STRIKT max 280 tecken totalt!). Returnera tom sträng för subject.',
     };
@@ -688,7 +693,7 @@ async function createApp() {
 
       const result = JSON.parse(rawText) as { subject?: string; body?: string };
       let subject = typeof result.subject === 'string' ? result.subject.trim() : interpolatedSubject;
-      let body = typeof result.body === 'string' ? result.body.trim() : '';
+      let body = typeof result.body === 'string' ? normalizeEmailBody(result.body) : '';
 
       if (!body) {
         res.status(502).json({ error: 'Kunde inte generera meddelandetext.' });
@@ -746,7 +751,8 @@ async function createApp() {
         to,
         replyTo: replyTo || cfg.fromEmail,
         subject,
-        text: body,
+        text: toPlainTextCrlf(body),
+        html: formatEmailHtml(body),
       });
 
       res.json({

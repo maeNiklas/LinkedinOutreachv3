@@ -30,14 +30,18 @@ interface StoredGmailSession {
   expiresAt: number;
 }
 
-// In-memory cache synced with sessionStorage (survives page reload in the same tab)
+// In-memory cache synced with localStorage (survives reloads and new tabs until Google's ~55 min token expiry)
 let cachedUid: string | null = null;
 let cachedAccessToken: string | null = null;
 let cachedSenderEmail: string | null = null;
 let cachedExpiresAt: number | null = null;
 
-function sessionKey(uid: string): string {
+export function getGmailSessionKey(uid: string): string {
   return `${SESSION_KEY_PREFIX}${uid}`;
+}
+
+function sessionKey(uid: string): string {
+  return getGmailSessionKey(uid);
 }
 
 function accountKey(uid: string): string {
@@ -46,7 +50,7 @@ function accountKey(uid: string): string {
 
 function readStoredSession(uid: string): StoredGmailSession | null {
   try {
-    const raw = window.sessionStorage.getItem(sessionKey(uid));
+    const raw = window.localStorage.getItem(sessionKey(uid));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredGmailSession>;
     if (
@@ -54,11 +58,11 @@ function readStoredSession(uid: string): StoredGmailSession | null {
       !parsed.accessToken ||
       typeof parsed.expiresAt !== 'number'
     ) {
-      window.sessionStorage.removeItem(sessionKey(uid));
+      window.localStorage.removeItem(sessionKey(uid));
       return null;
     }
     if (Date.now() >= parsed.expiresAt) {
-      window.sessionStorage.removeItem(sessionKey(uid));
+      window.localStorage.removeItem(sessionKey(uid));
       return null;
     }
     return {
@@ -73,7 +77,7 @@ function readStoredSession(uid: string): StoredGmailSession | null {
 
 function writeStoredSession(uid: string, session: StoredGmailSession): void {
   try {
-    window.sessionStorage.setItem(sessionKey(uid), JSON.stringify(session));
+    window.localStorage.setItem(sessionKey(uid), JSON.stringify(session));
   } catch {
     // Ignore storage quota or privacy-mode errors
   }
@@ -82,18 +86,18 @@ function writeStoredSession(uid: string, session: StoredGmailSession): void {
 function removeStoredSession(uid: string | null): void {
   try {
     if (uid) {
-      window.sessionStorage.removeItem(sessionKey(uid));
+      window.localStorage.removeItem(sessionKey(uid));
       return;
     }
     const keysToRemove: string[] = [];
-    for (let i = 0; i < window.sessionStorage.length; i++) {
-      const k = window.sessionStorage.key(i);
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
       if (k && k.startsWith(SESSION_KEY_PREFIX)) {
         keysToRemove.push(k);
       }
     }
     for (const k of keysToRemove) {
-      window.sessionStorage.removeItem(k);
+      window.localStorage.removeItem(k);
     }
   } catch {
     // Ignore storage access errors
@@ -321,7 +325,7 @@ export async function sendEmailViaGmail(params: {
   subject: string;
   body: string;
 }): Promise<{ id: string | null; from: string | null }> {
-  // Ensure any valid token from sessionStorage is restored before sending
+  // Ensure any valid token from localStorage is restored before sending
   if (!cachedAccessToken || !cachedExpiresAt || Date.now() >= cachedExpiresAt) {
     getGmailConnectionState(cachedUid || undefined);
   }

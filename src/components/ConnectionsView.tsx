@@ -534,25 +534,25 @@ export function ConnectionsView({
                     <span>Koppla från</span>
                   </button>
                 </div>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Google kräver att du bekräftar åtkomst på nytt när en ny flik öppnas eller efter cirka 1 timme. Ditt valda konto är sparat.
-                </p>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  disabled={gmailBusy}
-                  onClick={() => void handleConnectGmailClick()}
-                  className="inline-flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-[#1F1F1F] bg-white border border-[#747775]/40 hover:bg-slate-50 rounded-lg shadow-xs disabled:opacity-60 transition-colors cursor-pointer"
-                >
-                  <GoogleMark />
-                  <span>{gmailBusy ? 'Ansluter...' : 'Anslut Google-konto'}</span>
-                </button>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Välj t.ex. <span className="font-mono text-slate-700">niklas@mindwile.se</span> eller{' '}
-                  <span className="font-mono text-slate-700">niklas@mindwile.com</span> i popup-fönstret. Kopplingen behålls vid sidomladdning i denna flik.
-                </p>
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Google låter av säkerhetsskäl webbläsarkopplingar vara aktiva i cirka 1 timme innan de behöver bekräftas på nytt. För en <strong>permanent</strong> koppling som aldrig löper ut, använd SMTP med ett Google App-lösenord nedan.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={gmailBusy}
+                    onClick={() => void handleConnectGmailClick()}
+                    className="inline-flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-[#1F1F1F] bg-white border border-[#747775]/40 hover:bg-slate-50 rounded-lg shadow-xs disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    <GoogleMark />
+                    <span>{gmailBusy ? 'Ansluter...' : 'Anslut Google-konto'}</span>
+                  </button>
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Välj t.ex. <span className="font-mono text-slate-700">niklas@mindwile.se</span> eller{' '}
+                    <span className="font-mono text-slate-700">niklas@mindwile.com</span> i popup-fönstret. Kopplingen behålls över omladdningar och nya flikar i cirka 1 timme.
+                  </p>
               </>
             )}
           </div>
@@ -620,12 +620,12 @@ export function ConnectionsView({
         >
           <div>
             <h2 className="text-sm font-semibold text-slate-900">
-              Alternativ: Egen SMTP-server (valfritt)
+              Alternativ: Permanent SMTP-koppling (löper aldrig ut)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               {status?.smtp.configured && !status.smtp.hostLooksInvalid
                 ? `Konfigurerad via ${status.smtp.host}:${status.smtp.port}`
-                : 'Behövs endast om du inte vill skicka via Google-kontot ovan.'}
+                : 'Ställ in med t.ex. Google App-lösenord (SMTP_HOST, SMTP_USER, SMTP_PASS i Vercel) så slipper du återansluta.'}
             </p>
           </div>
           {showSmtpSection ? (

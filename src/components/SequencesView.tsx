@@ -57,6 +57,8 @@ interface SequencesViewProps {
   templates: TemplateRecord[];
   loading: boolean;
   gmailConnected: boolean;
+  gmailEmail?: string | null;
+  onConnectGmail?: (loginHint?: string) => Promise<void>;
   integrationStatus: IntegrationStatus | null;
   sendSchedule: SendSchedule;
   onCreateSequence: (input: SequenceFormInput) => Promise<SequenceRecord>;
@@ -132,6 +134,8 @@ export function SequencesView({
   templates,
   loading,
   gmailConnected,
+  gmailEmail,
+  onConnectGmail,
   integrationStatus,
   sendSchedule,
   onCreateSequence,
@@ -1005,8 +1009,20 @@ export function SequencesView({
         </div>
 
         {!gmailConnected && !smtpReady && (
-          <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
-            E-post är inte ansluten just nu. Gå till fliken <strong>Kopplingar</strong> och anslut eller återanslut ditt Google-konto (Gmail) innan du startar eller kör om sekvenser med e-post.
+          <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              E-post är inte ansluten just nu{gmailEmail ? ` (${gmailEmail})` : ''}. Anslut Gmail innan du startar eller kör om sekvenser med e-post.
+            </span>
+            {onConnectGmail && (
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => void runBusy('reconnect_gmail', () => onConnectGmail(gmailEmail || undefined))}
+                className="px-3 py-1.5 text-xs font-medium text-amber-900 bg-white border border-amber-300 rounded-md hover:bg-amber-100/60 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {busyAction === 'reconnect_gmail' ? 'Ansluter...' : gmailEmail ? `Återanslut ${gmailEmail}` : 'Anslut Gmail'}
+              </button>
+            )}
           </div>
         )}
 

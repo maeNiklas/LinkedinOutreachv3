@@ -28,6 +28,7 @@ import {
   disconnectGmailAccount,
   expireGmailToken,
   getGmailConnectionState,
+  getGmailSessionKey,
   sendEmailViaGmail,
   type GmailConnectionState,
 } from './lib/gmail';
@@ -323,6 +324,18 @@ export default function App() {
   function handleGmailExpired() {
     setGmailConnection(expireGmailToken(user?.uid));
   }
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    const key = getGmailSessionKey(user.uid);
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === key || e.key === null) {
+        setGmailConnection(getGmailConnectionState(user.uid));
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [user?.uid]);
 
   async function handleSaveSchedule(next: SendSchedule) {
     if (!user) throw new Error('Inte inloggad.');
@@ -2030,6 +2043,8 @@ export default function App() {
               templates={templates}
               loading={dataLoading}
               gmailConnected={gmailConnection.connected}
+              gmailEmail={gmailConnection.email}
+              onConnectGmail={handleConnectGmail}
               integrationStatus={integrationStatus}
               sendSchedule={sendSchedule}
               onCreateSequence={handleCreateSequence}

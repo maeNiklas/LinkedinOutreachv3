@@ -64,6 +64,7 @@ import {
   formatDelaySv,
   getSequenceSteps,
   interpolateTemplate,
+  normalizeLinkedinUrl,
   parseStepLog,
   type ContactRecord,
   type IntegrationStatus,
@@ -1514,7 +1515,40 @@ export default function App() {
     return 'ran_next';
   }
 
+  function isContactInSequence(seqId: string, contact: ContactRecord, existingRuns: SequenceRunRecord[]): boolean {
+    const cleanEmail = contact.email.trim().toLowerCase();
+    const cleanLi = normalizeLinkedinUrl(contact.linkedinUrl);
+    return existingRuns.some((r) => {
+      if (r.sequenceId !== seqId) return false;
+      if (r.contactId === contact.id) return true;
+      if (cleanEmail && r.contactEmail.trim().toLowerCase() === cleanEmail) return true;
+      if (cleanLi && normalizeLinkedinUrl(r.contactLinkedinUrl) === cleanLi) return true;
+      return false;
+    });
+  }
+
   async function handleStartSequence(seq: SequenceRecord, targets: ContactRecord[]) {
+    const seenIds = new Set<string>();
+    const eligibleTargets: ContactRecord[] = [];
+    let skippedDuplicates = 0;
+
+    for (const target of targets) {
+      if (seenIds.has(target.id) || isContactInSequence(seq.id, target, sequenceRuns)) {
+        skippedDuplicates += 1;
+        continue;
+      }
+      seenIds.add(target.id);
+      eligibleTargets.push(target);
+    }
+
+    if (eligibleTargets.length === 0) {
+      throw new Error(
+        targets.length === 1
+          ? `${targets[0].name} ligger redan i sekvensen "${seq.name}" och kan inte startas igen.`
+          : `Alla valda kontakter ligger redan i sekvensen "${seq.name}" och kan inte startas igen.`
+      );
+    }
+
     const steps = getSequenceSteps(seq);
     const hasEmailStep = steps.some((s) => s.type === 'email');
     const smtpReady = Boolean(
@@ -1527,13 +1561,17 @@ export default function App() {
           : 'Anslut ditt Google-konto (Gmail) under fliken Kopplingar innan du startar en sekvens som innehåller e-post.'
       );
     }
-    for (let i = 0; i < targets.length; i += 1) {
-      await runSequenceForContact(seq, targets[i]);
-      if (i < targets.length - 1) {
+    for (let i = 0; i < eligibleTargets.length; i += 1) {
+      await runSequenceForContact(seq, eligibleTargets[i]);
+      if (i < eligibleTargets.length - 1) {
         await new Promise((resolve) => setTimeout(resolve, 400));
       }
     }
-    showToast(`Sekvensen "${seq.name}" har bearbetat ${targets.length} kontakter.`);
+    showToast(
+      skippedDuplicates > 0
+        ? `Sekvensen "${seq.name}" bearbetade ${eligibleTargets.length} kontakter (${skippedDuplicates} hoppades över eftersom de redan ligger i sekvensen).`
+        : `Sekvensen "${seq.name}" har bearbetat ${eligibleTargets.length} kontakter.`
+    );
   }
 
   async function handleMarkAccepted(run: SequenceRunRecord) {

@@ -27,6 +27,7 @@ import {
   getSequenceSteps,
   LIMITS,
   MAX_SEQUENCE_STEPS,
+  normalizeLinkedinUrl,
   parseStepLog,
   SEQUENCE_STAGE_LABELS_SV,
   SEQUENCE_STEP_TYPE_LABELS_SV,
@@ -395,6 +396,29 @@ export function SequencesView({
     setIsCreating(false);
   }
 
+  const enrolledRunByContactId = useMemo(() => {
+    const map = new Map<string, SequenceRunRecord>();
+    if (!launchModalSeq) return map;
+    const seqRuns = runs.filter((r) => r.sequenceId === launchModalSeq.id);
+    for (const c of contacts) {
+      const cleanEmail = c.email.trim().toLowerCase();
+      const cleanLi = normalizeLinkedinUrl(c.linkedinUrl);
+      const match = seqRuns.find((r) => {
+        if (r.contactId === c.id) return true;
+        if (cleanEmail && r.contactEmail.trim().toLowerCase() === cleanEmail) return true;
+        if (cleanLi && normalizeLinkedinUrl(r.contactLinkedinUrl) === cleanLi) return true;
+        return false;
+      });
+      if (match) map.set(c.id, match);
+    }
+    return map;
+  }, [launchModalSeq, runs, contacts]);
+
+  const eligibleLaunchContacts = useMemo(
+    () => contacts.filter((c) => !enrolledRunByContactId.has(c.id)),
+    [contacts, enrolledRunByContactId]
+  );
+
   function openLaunchModal(seq: SequenceRecord) {
     setActionFeedback(null);
     setLaunchModalSeq(seq);
@@ -403,7 +427,10 @@ export function SequencesView({
 
   async function handleConfirmLaunch() {
     if (!launchModalSeq || pickedContactIds.length === 0) return;
-    const targets = contacts.filter((c) => pickedContactIds.includes(c.id));
+    const targets = contacts.filter(
+      (c) => pickedContactIds.includes(c.id) && !enrolledRunByContactId.has(c.id)
+    );
+    if (targets.length === 0) return;
     setLaunching(true);
     setActionFeedback(null);
     try {
@@ -1221,23 +1248,29 @@ export function SequencesView({
                 </p>
               )}
 
-              <div className="flex items-center justify-between text-xs text-slate-600">
+              <div className="flex items-center justify-between text-xs text-slate-600 gap-2">
                 <span className="tabular-nums">
-                  Välj kontakter ({pickedContactIds.length} valda)
+                  Välj kontakter ({pickedContactIds.length} valda
+                  {enrolledRunByContactId.size > 0
+                    ? ` · ${enrolledRunByContactId.size} redan i sekvensen`
+                    : ''}
+                  )
                 </span>
-                {contacts.length > 0 && (
+                {eligibleLaunchContacts.length > 0 && (
                   <button
                     type="button"
                     onClick={() =>
                       setPickedContactIds(
-                        pickedContactIds.length === contacts.length
+                        pickedContactIds.length === eligibleLaunchContacts.length
                           ? []
-                          : contacts.map((c) => c.id)
+                          : eligibleLaunchContacts.map((c) => c.id)
                       )
                     }
-                    className="font-medium text-[#0F4C5C] hover:underline cursor-pointer"
+                    className="font-medium text-[#0F4C5C] hover:underline cursor-pointer whitespace-nowrap"
                   >
-                    {pickedContactIds.length === contacts.length ? 'Avmarkera alla' : 'Välj alla'}
+                    {pickedContactIds.length === eligibleLaunchContacts.length
+                      ? 'Avmarkera alla'
+                      : 'Välj alla tillgängliga'}
                   </button>
                 )}
               </div>
@@ -1249,25 +1282,33 @@ export function SequencesView({
               ) : (
                 <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 max-h-64 overflow-y-auto">
                   {contacts.map((c) => {
-                    const checked = pickedContactIds.includes(c.id);
+                    const existingRun = enrolledRunByContactId.get(c.id);
+                    const alreadyInSeq = Boolean(existingRun);
+                    const checked = !alreadyInSeq && pickedContactIds.includes(c.id);
                     return (
                       <label
                         key={c.id}
-                        className={`flex items-center gap-3 px-3.5 py-2.5 text-xs cursor-pointer hover:bg-slate-50 ${
-                          checked ? 'bg-[#0F4C5C]/[0.04]' : ''
+                        className={`flex items-center gap-3 px-3.5 py-2.5 text-xs ${
+                          alreadyInSeq
+                            ? 'bg-slate-50/80 opacity-65 cursor-not-allowed'
+                            : checked
+                            ? 'bg-[#0F4C5C]/[0.04] cursor-pointer hover:bg-slate-50'
+                            : 'cursor-pointer hover:bg-slate-50'
                         }`}
                       >
                         <input
                           type="checkbox"
                           checked={checked}
-                          onChange={() =>
+                          disabled={alreadyInSeq}
+                          onChange={() => {
+                            if (alreadyInSeq) return;
                             setPickedContactIds((prev) =>
                               prev.includes(c.id)
                                 ? prev.filter((id) => id !== c.id)
                                 : [...prev, c.id]
-                            )
-                          }
-                          className="rounded border-slate-300 text-[#0F4C5C] focus:ring-[#0F4C5C]"
+                            );
+                          }}
+                          className="rounded border-slate-300 text-[#0F4C5C] focus:ring-[#0F4C5C] disabled:opacity-50"
                         />
                         <div className="min-w-0 flex-1">
                           <p className="font-medium text-slate-900 truncate">{c.name}</p>
@@ -1275,8 +1316,16 @@ export function SequencesView({
                             {[c.email, c.linkedinUrl ? 'LinkedIn' : ''].filter(Boolean).join(' · ') || 'Saknar uppgifter'}
                           </p>
                         </div>
-                        {c.linkedinUrl && <Linkedin className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
-                        {c.email && <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
+                        {alreadyInSeq ? (
+                          <span className="text-[11px] font-medium text-slate-500 shrink-0 text-right">
+                            Redan i sekvensen{existingRun ? ` · ${SEQUENCE_STAGE_LABELS_SV[existingRun.stage]}` : ''}
+                          </span>
+                        ) : (
+                          <>
+                            {c.linkedinUrl && <Linkedin className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
+                            {c.email && <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
+                          </>
+                        )}
                       </label>
                     );
                   })}
